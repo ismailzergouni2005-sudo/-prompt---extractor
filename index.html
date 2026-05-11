@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prompt Extractor - Extract prompts from images</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0a0a0f;--surface:#0f0f14;--card:#14141e;--card-hover:#1c1c2a;--border:#22223a;--accent:#6366f1;--accent-hover:#818cf8;--accent-muted:rgba(99,102,241,0.12);--success:#22c55e;--text:#f1f1f7;--text-sec:#8888a0;--danger:#ef4444;--radius:16px}
+html{font-size:15px}
+body{font-family:'Inter',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;-webkit-font-smoothing:antialiased}
+::selection{background:rgba(99,102,241,0.3)}
+::-webkit-scrollbar{width:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.header{border-bottom:1px solid var(--border);background:rgba(20,20,30,.7);backdrop-filter:blur(12px);position:sticky;top:0;z-index:50}
+.header-inner{max-width:1100px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:14px 24px}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;flex-shrink:0}
+.header h1{font-size:17px;font-weight:600;letter-spacing:-.3px}
+.header .sub{font-size:11px;color:var(--text-sec);margin-top:1px}
+.main{max-width:1100px;margin:0 auto;padding:32px 24px 64px}
+.drop-zone{border:2px dashed var(--border);border-radius:var(--radius);padding:48px 24px;text-align:center;position:relative;transition:all .3s}
+.drop-zone:hover{border-color:rgba(99,102,241,.4);background:rgba(20,20,30,.4)}
+.drop-zone.drag-over{border-color:var(--accent);background:var(--accent-muted);transform:scale(1.01)}
+.file-overlay{position:absolute;top:0;left:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:2}
+.drop-icon{width:64px;height:64px;border-radius:16px;background:var(--accent-muted);display:flex;align-items:center;justify-content:center;margin:0 auto 16px}
+.drop-icon svg{width:32px;height:32px;color:var(--accent)}
+.drop-text{font-size:17px;font-weight:500}
+.drop-text span{color:var(--accent)}
+.drop-hint{font-size:13px;color:var(--text-sec);margin-top:6px}
+.preview-wrap{display:flex;flex-direction:column;align-items:center;gap:12px}
+.preview-wrap img{max-height:280px;border-radius:12px;object-fit:contain;box-shadow:0 8px 40px rgba(0,0,0,.5)}
+.preview-name{font-size:13px;color:var(--text-sec)}
+.preview-remove{font-size:12px;color:var(--danger);cursor:pointer;background:none;border:none;position:relative;z-index:3;transition:opacity .2s}
+.preview-remove:hover{opacity:.7}
+.error-banner{margin-top:16px;padding:14px 18px;border-radius:12px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.25);color:#fca5a5;font-size:13px}
+.tabs{margin-top:32px;display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--card);border:1px solid var(--border);width:fit-content}
+.tab-btn{padding:9px 20px;border-radius:9px;font-size:13px;font-weight:500;border:none;background:transparent;color:var(--text-sec);cursor:pointer;transition:all .2s;white-space:nowrap}
+.tab-btn.active{background:var(--accent);color:#fff;box-shadow:0 4px 16px rgba(99,102,241,.3)}
+.tab-btn:hover:not(.active){color:var(--text)}
+.loader{display:flex;flex-direction:column;align-items:center;gap:12px;padding:48px 0}
+.spinner{width:32px;height:32px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loader-text{font-size:13px;color:var(--text-sec)}
+.section{animation:fadeIn .4s ease-out}
+@keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+.card{border-radius:var(--radius);background:var(--card);border:1px solid var(--border);padding:20px 24px;margin-top:20px}
+.card-title{font-size:13px;font-weight:600;margin-bottom:16px}
+.card.glow{animation:pulseGlow 3s ease-in-out infinite}
+@keyframes pulseGlow{0%,100%{box-shadow:0 0 20px rgba(99,102,241,.06)}50%{box-shadow:0 0 40px rgba(99,102,241,.15)}}
+.prompt-block{position:relative;background:rgba(0,0,0,.25);border-radius:12px;border:1px solid var(--border);padding:18px 20px}
+.prompt-block pre{font-family:'SF Mono','Fira Code','Courier New',monospace;font-size:13px;line-height:1.7;white-space:pre-wrap;word-break:break-word;color:#e2e2ec}
+.copy-btn{position:absolute;top:12px;right:12px;padding:8px;border-radius:8px;background:var(--card);border:1px solid var(--border);cursor:pointer;opacity:0;transition:opacity .2s}
+.prompt-block:hover .copy-btn{opacity:1}
+.copy-btn svg{width:16px;height:16px;display:block}
+.copy-btn .check{color:var(--success)}
+.copy-btn .clip{color:var(--text-sec)}
+.source-label{font-size:11px;color:var(--text-sec);margin-top:10px}
+.source-label span{color:var(--accent)}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:768px){.grid-2,.grid-3{grid-template-columns:1fr}}
+.param-item{background:rgba(0,0,0,.15);border-radius:12px;padding:14px 16px;border:1px solid var(--border)}
+.param-label{font-size:11px;color:var(--text-sec);text-transform:capitalize;margin-bottom:4px}
+.param-value{font-size:13px;font-family:'SF Mono','Fira Code',monospace;word-break:break-all}
+.neg-block{margin-top:16px}
+.neg-block .param-label{margin-bottom:6px}
+.neg-block pre{background:rgba(0,0,0,.2);border-radius:10px;padding:14px 16px;border:1px solid var(--border);font-size:12px;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:#ccc}
+.chunk-item{background:rgba(0,0,0,.15);border-radius:10px;padding:14px 16px;border:1px solid var(--border);margin-bottom:10px}
+.chunk-key{font-size:11px;color:var(--accent);font-family:monospace;margin-bottom:4px}
+.chunk-val{font-size:11px;color:var(--text-sec);font-family:monospace;white-space:pre-wrap;word-break:break-word;line-height:1.5}
+.exif-scroll{max-height:300px;overflow-y:auto}
+.exif-row{display:flex;gap:8px;font-size:13px;padding:4px 0}
+.exif-key{color:var(--accent);font-family:monospace;flex-shrink:0}
+.exif-val{color:var(--text-sec);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.config-group{margin-bottom:16px}
+.config-label{font-size:11px;color:var(--text-sec);font-weight:500;margin-bottom:6px;display:block}
+.provider-group{display:flex;gap:8px}
+.provider-btn{padding:9px 18px;border-radius:10px;font-size:13px;border:1px solid var(--border);background:var(--card);color:var(--text-sec);cursor:pointer;transition:all .2s}
+.provider-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.provider-btn:hover:not(.active){color:var(--text)}
+input[type="password"],input[type="text"]{width:100%;padding:10px 16px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:13px;outline:none;transition:border-color .2s}
+input:focus{border-color:rgba(99,102,241,.4)}
+input::placeholder{color:rgba(136,136,160,.4)}
+.config-hint{font-size:11px;color:var(--text-sec);margin-top:4px}
+.btn-primary{width:100%;padding:12px;border-radius:12px;background:var(--accent);color:#fff;font-size:14px;font-weight:500;border:none;cursor:pointer;transition:all .2s;box-shadow:0 4px 20px rgba(99,102,241,.2)}
+.btn-primary:hover:not(:disabled){background:var(--accent-hover)}
+.btn-primary:disabled{opacity:.35;cursor:not-allowed}
+.tag{display:inline-block;padding:5px 12px;border-radius:8px;background:var(--card);border:1px solid var(--border);font-size:12px;color:var(--text-sec);margin:3px}
+.no-prompt{text-align:center;padding:32px 0}
+.no-prompt p{font-size:14px;color:var(--text-sec);margin-bottom:6px}
+.no-prompt .hl{color:var(--accent);cursor:pointer}
+.no-prompt .hl:hover{text-decoration:underline}
+.badge{display:inline-block;padding:3px 10px;border-radius:6px;font-size:11px;font-weight:600;margin-right:6px}
+.badge-success{background:rgba(34,197,94,.15);color:var(--success)}
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="header-inner">
+    <div class="logo">P</div>
+    <div>
+      <h1>Prompt Extractor</h1>
+      <div class="sub">Extract prompts from AI-generated images</div>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/bmp,image/gif" class="file-overlay">
+    <div id="dropContent">
+      <div class="drop-icon">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+        </svg>
+      </div>
+      <div class="drop-text">Drop your image here, or <span>browse</span></div>
+      <div class="drop-hint">Supports PNG, JPG, WEBP, BMP, GIF &bull; Max 20 MB</div>
+    </div>
+    <div id="previewArea" style="display:none" class="preview-wrap">
+      <img id="previewImg" src="" alt="Preview">
+      <div class="preview-name" id="previewName"></div>
+      <button class="preview-remove" id="removeBtn">Remove &amp; choose another</button>
+    </div>
+  </div>
+
+  <div id="errorBox" style="display:none" class="error-banner"></div>
+
+  <div id="resultsArea" style="display:none">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="metadata">Metadata Extraction</button>
+      <button class="tab-btn" data-tab="ai">AI Description</button>
+    </div>
+    <div id="tabMetadata" class="section" style="margin-top:0"></div>
+    <div id="tabAi" class="section" style="margin-top:0;display:none">
+      <div class="card" style="margin-top:20px">
+        <div class="card-title">AI Vision Configuration</div>
+        <div class="config-group">
+          <label class="config-label">Provider</label>
+          <div class="provider-group">
+            <button class="provider-btn active" data-provider="openai">OpenAI</button>
+            <button class="provider-btn" data-provider="anthropic">Anthropic</button>
+          </div>
+        </div>
+        <div class="config-group">
+          <label class="config-label">API Key</label>
+          <input type="password" id="apiKeyInput" placeholder="sk-...">
+          <div class="config-hint">Sent directly to the provider, never stored.</div>
+        </div>
+        <div class="config-group">
+          <label class="config-label">Model</label>
+          <input type="text" id="modelInput" value="gpt-4o">
+        </div>
+        <button class="btn-primary" id="describeBtn">Analyze Image with AI</button>
+      </div>
+      <div id="aiResults"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id),$$=sel=>document.querySelectorAll(sel);
+function show(id){$(id).style.display=''}function hide(id){$(id).style.display='none'}
+let currentFile=null;
+const dz=$('dropZone'),fi=$('fileInput');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag-over')});
+dz.addEventListener('dragleave',()=>dz.classList.remove('drag-over'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('drag-over');if(e.dataTransfer.files[0])handleFile(e.dataTransfer.files[0])});
+fi.addEventListener('change',()=>{if(fi.files[0])handleFile(fi.files[0])});
+$('removeBtn').addEventListener('click',e=>{e.stopPropagation();resetAll()});
+function resetAll(){currentFile=null;fi.value='';hide('previewArea');show('dropContent');hide('resultsArea');hide('errorBox');$('tabMetadata').innerHTML='';$('aiResults').innerHTML='';$('describeBtn').disabled=false;$('describeBtn').textContent='Analyze Image with AI'}
+function showError(msg){$('errorBox').textContent=msg;show('errorBox')}
+$$('.tab-btn').forEach(b=>{b.addEventListener('click',()=>{$$('.tab-btn').forEach(x=>x.classList.remove('active'));b.classList.add('active');if(b.dataset.tab==='metadata'){hide('tabAi');show('tabMetadata');if(currentFile)extractMetadata(currentFile)}else{hide('tabMetadata');show('tabAi')}})});
+
+async function extractMetadata(file){
+  const c=$('tabMetadata');
+  c.innerHTML=`<div class="loader"><div class="spinner"></div><div class="loader-text">Analyzing image metadata...</div></div>`;
+  try{
+    const buf=await file.arrayBuffer(),u8=new Uint8Array(buf);
+    const meta={filename:file.name,format:file.type||file.name.split('.').pop(),size:null,exif:{},png_chunks:{},sd_parameters:null,extracted_prompt:null,source:null};
+    meta.size=await new Promise(r=>{const i=new Image();i.onload=()=>r(i.naturalWidth+'x'+i.naturalHeight);i.onerror=()=>r('Unknown');i.src=URL.createObjectURL(file);setTimeout(()=>{if(!i.naturalWidth)r('Unknown')},3000)});
+    if(file.name.toLowerCase().endsWith('.png')&&buf.byteLength>8){
+      meta.png_chunks=await parsePNG(u8);
+    }
+    meta.exif=parseEXIF(u8,file.type);
+    for(const k of['parameters','prompt','Positive prompt','Description','Prompt']){
+      const v=meta.png_chunks[k];
+      if(v){
+        const p=parseSD(v);
+        if(p.prompt){meta.sd_parameters=p;meta.extracted_prompt=p.prompt;meta.source='PNG/'+k;break}
+        else if(!meta.extracted_prompt){meta.extracted_prompt=v.slice(0,2000);meta.source='PNG/'+k}
+      }
+    }
+    if(!meta.extracted_prompt){
+      for(const f of['ImageDescription','UserComment','Description']){
+        const v=meta.exif[f];
+        if(v&&typeof v==='string'&&v.length>10){
+          const p=parseSD(v);
+          if(p.prompt){meta.sd_parameters=p;meta.extracted_prompt=p.prompt;meta.source='EXIF/'+f;break}
+        }
+      }
+    }
+    renderMeta(c,meta);
+  }catch(e){c.innerHTML=`<div class="error-banner">Error: ${e.message}</div>`}
+}
+
+async function parsePNG(u8){
+  const c={};
+  if(u8[0]!==0x89||u8[1]!==0x50||u8[2]!==0x4E||u8[3]!==0x47)return c;
+  const dec=new TextDecoder('utf-8');
+  let off=8;
+  while(off+8<=u8.length){
+    const len=(u8[off]<<24)|(u8[off+1]<<16)|(u8[off+2]<<8)|u8[off+3];
+    if(off+12+len>u8.length)break;
+    const type=dec.decode(u8.slice(off+4,off+8)),data=u8.slice(off+8,off+8+len);
+    off+=12+len;
+    if(type==='tEXt'||type==='iTXt'||type==='zTXt'){
+      try{
+        let np=-1;for(let i=0;i<data.length;i++){if(data[i]===0){np=i;break}}
+        if(np>0){
+          const k=dec.decode(data.slice(0,np));
+          let vb=data.slice(np+1);
+          if(type==='iTXt'){const p=splitNull(vb,2);vb=p[2]||vb}
+          if(type==='zTXt'){
+            vb=vb.slice(1);
+            try{
+              const ds=new DecompressionStream('deflate'),w=ds.writable.getWriter();
+              w.write(vb);w.close();
+              const r=ds.readable.getReader(),parts=[];
+              while(true){const{done,value}=await r.read();if(done)break;parts.push(value)}
+              const tot=parts.reduce((a,b)=>a+b.length,0),res=new Uint8Array(tot);
+              let p=0;for(const x of parts){res.set(x,p);p+=x.length}
+              vb=res;
+            }catch(e){continue}
+          }
+          c[k]=dec.decode(vb);
+        }
+      }catch(e){}
+    }
+  }
+  return c;
+}
+
+function splitNull(u8,count){
+  const p=[];let s=0;
+  for(let c=0;c<count&&s<u8.length;c++){for(let i=s;i<u8.length;i++){if(u8[i]===0){p.push(u8.slice(s,i));s=i+1;break}}}
+  p.push(u8.slice(s));return p
+}
+
+function parseEXIF(u8,mime){
+  const r={};
+  if(mime==='image/png'){
+    let off=8;
+    while(off+8<=u8.length){
+      const len=(u8[off]<<24)|(u8[off+1]<<16)|(u8[off+2]<<8)|u8[off+3];
+      if(off+12+len>u8.length)break;
+      const t=new TextDecoder().decode(u8.slice(off+4,off+8));
+      if(t==='eXIf'){try{Object.assign(r,parseTIFF(u8.slice(off+8,off+8+len)))}catch(e){};break}
+      off+=12+len;
+    }
+  }else if(mime.startsWith('image/jpeg')){return parseJPEG(u8)}
+  return r
+}
+
+function parseJPEG(u8){
+  const r={};let off=2;
+  while(off+4<u8.length){
+    if(u8[off]!==0xFF)break;
+    const m=u8[off+1];
+    if(m===0xD9||m===0xDA)break;
+    const sl=(u8[off+2]<<8)|u8[off+3];
+    if(m===0xE1&&sl>8){try{Object.assign(r,parseTIFF(u8.slice(off+4+6,off+4+sl)))}catch(e){}}
+    off+=2+sl;
+  }
+  return r
+}
+
+function parseTIFF(d){
+  const dec=new TextDecoder('latin-1'),r={};
+  if(d.length<8)return r;
+  const le=String.fromCharCode(d[0],d[1])==='II';
+  const g16=le?(o)=>d[o]|(d[o+1]<<8):(o)=>(d[o]<<8)|d[o+1];
+  const g32=le?(o)=>d[o]|(d[o+1]<<8)|(d[o+2]<<16)|(d[o+3]<<24):(o)=>(d[o]<<24)|(d[o+1]<<16)|(d[o+2]<<8)|d[o+3];
+  const ifd=g32(4);if(ifd+2>d.length)return r;
+  const entries=g16(ifd);
+  const tags={0x010E:'ImageDescription',0x010F:'Make',0x0110:'Model',0x0112:'Orientation',0x8769:'ExifOffset',0x9286:'UserComment',0xA002:'PixelXDimension',0xA003:'PixelYDimension'};
+  let off=ifd+2;
+  for(let i=0;i<entries&&off+12<=d.length;i++){
+    const tag=g16(off),typ=g16(off+2),cnt=g32(off+4),name=tags[tag]||'0x'+tag.toString(16);
+    if(tag===0x9286&&typ===7&&cnt>8){try{const vo=g32(off+8);r[name]=dec.decode(d.slice(vo+8,vo+cnt)).replace(/\0+$/,'')}catch(e){}}
+    else if((tag===0x010E||tag===0x010F||tag===0x0110)&&typ===2){try{if(cnt<=4){r[name]=dec.decode(d.slice(off+8,off+8+cnt-1))}else{const vo=g32(off+8);r[name]=dec.decode(d.slice(vo,vo+cnt-1))}}catch(e){}}
+    else if(typ===3&&cnt===1){r[name]=g16(off+8)}
+    off+=12;
+  }
+  if(r.ExifOffset){const so=r.ExifOffset;if(so+2<=d.length){let s=so+2;for(let i=0;i<g16(so)&&s+12<=d.length;i++){const t=g16(s);if(t===0xA002||t===0xA003){r[tags[t]||'0x'+t.toString(16)]=g16(s+8)}s+=12}}}
+  return r
+}
+
+function parseSD(t){
+  const r={raw:t};const ls=t.split('\n');
+  for(const l of ls){const x=l.trim();if(!x)continue;if(x.startsWith('Positive prompt:')||x.startsWith('Prompt:')){r.prompt=x.split(':').slice(1).join(':').trim()}else if(x.startsWith('Negative prompt:')){r.negative_prompt=x.split(':').slice(1).join(':').trim()}}
+  if(!r.prompt)r.prompt=t.trim();
+  const ms=t.match(/Steps:\s*(\d+)/i);if(ms)r.steps=+ms[1];
+  const mc=t.match(/CFG scale:\s*([\d.]+)/);if(mc)r.cfg_scale=+mc[1];
+  const msd=t.match(/Seed:\s*(\d+)/);if(msd)r.seed=+msd[1];
+  const msa=t.match(/sampler:?\s*(\S+)/i);if(msa)r.sampler=msa[1];
+  const mm=t.match(/Model:\s*(.+?)(?:,|$)/);if(mm)r.model=mm[1].trim();
+  const msz=t.match(/Size:\s*(\d+x\d+)/);if(msz)r.size=msz[1];
+  return r
+}
+
+function renderMeta(c,meta){
+  let h='';
+  if(meta.extracted_prompt){
+    h+=`<div class="card glow section"><div class="card-title">Extracted Prompt</div><div class="prompt-block"><pre>${esc(meta.extracted_prompt)}</pre><button class="copy-btn" onclick="copyT(this,'${esc(meta.extracted_prompt).replace(/'/g,"\\'")}')"><svg class="clip" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184"/></svg><svg class="check" style="display:none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg></button></div><div class="source-label">Source: <span>${esc(meta.source)}</span></div></div>`
+  }
+  if(meta.sd_parameters){
+    const p=meta.sd_parameters;h+=`<div class="card section"><div class="card-title">Generation Parameters</div><div class="grid-3">`;
+    for(const[k,v]of Object.entries(p)){if(k==='raw'||k==='prompt'||k==='negative_prompt')continue;h+=`<div class="param-item"><div class="param-label">${k.replace(/_/g,' ')}</div><div class="param-value">${esc(String(v))}</div></div>`}
+    h+=`</div>`;
+    if(p.negative_prompt){h+=`<div class="neg-block"><div class="param-label">Negative Prompt</div><pre>${esc(p.negative_prompt)}</pre></div>`}
+    h+=`</div>`
+  }
+  const hp=Object.keys(meta.png_chunks).length>0,he=Object.keys(meta.exif).length>0;
+  if(hp||he){h+=`<div class="grid-2 section" style="margin-top:20px;gap:20px">`;
+    if(hp){h+=`<div class="card" style="margin-top:0"><div class="card-title">PNG Metadata Chunks</div>`;for(const[k,v]of Object.entries(meta.png_chunks)){const d=v.length>300?v.slice(0,300)+'...':v;h+=`<div class="chunk-item"><div class="chunk-key">${esc(k)}</div><div class="chunk-val">${esc(d)}</div></div>`}h+=`</div>`}
+    if(he){h+=`<div class="card" style="margin-top:0"><div class="card-title">EXIF Metadata</div><div class="exif-scroll">`;for(const[k,v]of Object.entries(meta.exif)){if(k==='error')continue;const d=String(v).length>200?String(v).slice(0,200)+'...':String(v);h+=`<div class="exif-row"><span class="exif-key">${esc(k)}:</span><span class="exif-val">${esc(d)}</span></div>`}h+=`</div></div>`}
+    h+=`</div>`
+  }
+  if(!meta.extracted_prompt){h+=`<div class="card section" style="margin-top:20px"><div class="card-title">Image Info</div><div class="no-prompt"><p style="margin-bottom:10px">No embedded prompt metadata found in this image.</p><p style="margin-bottom:16px">Try the <span class="hl" onclick="switchAI()">AI Description</span> tab to generate a prompt using AI vision.</p><div class="grid-2"><div class="param-item"><div class="param-label">Format</div><div class="param-value">${meta.format||'Unknown'}</div></div><div class="param-item"><div class="param-label">Dimensions</div><div class="param-value">${meta.size||'Unknown'}</div></div></div></div></div>`}
+  c.innerHTML=h
+}
+
+function esc(s){if(!s)return '';return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function switchAI(){$$('.tab-btn').forEach(b=>b.classList.remove('active'));document.querySelector('[data-tab="ai"]').classList.add('active');hide('tabMetadata');show('tabAi')}
+
+function copyT(btn,t){
+  if(!navigator.clipboard){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta)}else{navigator.clipboard.writeText(t).catch(()=>{})}
+  btn.querySelector('.clip').style.display='none';btn.querySelector('.check').style.display='block';setTimeout(()=>{btn.querySelector('.clip').style.display='block';btn.querySelector('.check').style.display='none'},2000)
+}
+
+let aiProvider='openai',aiModel='gpt-4o';
+$$('.provider-btn').forEach(b=>{b.addEventListener('click',()=>{$$('.provider-btn').forEach(x=>x.classList.remove('active'));b.classList.add('active');aiProvider=b.dataset.provider;$('modelInput').value=aiProvider==='openai'?'gpt-4o':'claude-3-5-sonnet-20241022';aiModel=$('modelInput').value})});
+$('modelInput').addEventListener('input',()=>{aiModel=$('modelInput').value});
+$('describeBtn').addEventListener('click',describeImage);
+
+async function describeImage(){
+  const key=$('apiKeyInput').value.trim();if(!key){showError('Please enter your API key.');return}
+  if(!currentFile){showError('Please select an image first.');return}
+  const btn=$('describeBtn');btn.disabled=true;btn.textContent='Analyzing...';hide('errorBox');
+  const c=$('aiResults');c.innerHTML=`<div class="loader"><div class="spinner"></div><div class="loader-text">Analyzing image with AI...</div></div>`;
+  try{
+    const b64=await fileToB64(currentFile),mime=currentFile.type||'image/png';
+    const r=aiProvider==='openai'?await callAI(b64,mime,key,aiModel):await callClaude(b64,mime,key,aiModel);
+    if(r.error){c.innerHTML=`<div class="card" style="margin-top:20px"><div class="card-title">Error</div><p style="color:#fca5a5;font-size:13px">${esc(r.error)}</p></div>`;return}
+    renderAI(c,r);
+  }catch(e){c.innerHTML=`<div class="card" style="margin-top:20px"><div class="card-title">Error</div><p style="color:#fca5a5;font-size:13px">${esc(e.message)}</p></div>`
+  }finally{btn.disabled=false;btn.textContent='Analyze Image with AI'}
+}
+
+function fileToB64(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=()=>rej(new Error('Failed to read file'));r.readAsDataURL(f)})}
+
+async function callAI(b64,mime,key,model){
+  const sys='You are an expert prompt engineer. Analyze the given image and produce:\n1. **optimized_prompt**: A detailed, highly descriptive prompt that could have generated this image, suitable for Midjourney or Stable Diffusion. Include subject, style, lighting, colors, composition, mood.\n2. **short_description**: A concise 1-sentence description of what\'s in the image.\n3. **style**: The artistic style (e.g. \'photorealistic\', \'anime\', \'oil painting\', \'3D render\').\n4. **tags**: An array of relevant keywords.\n5. **technical_details**: Notes on lighting, camera angle, lens, film stock if applicable.\n\nReturn as JSON only, no markdown.';
+  const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model:model||'gpt-4o',messages:[{role:'system',content:sys},{role:'user',content:[{type:'text',text:'Describe this image in full detail for prompt extraction.'},{type:'image_url',image_url:{url:'data:'+mime+';base64,'+b64,detail:'high'}}]}],max_tokens:2000,response_format:{type:'json_object'}})});
+  if(!r.ok){const e=await r.text();throw new Error('OpenAI API error: '+(e||r.statusText))}
+  const d=await r.json();try{return JSON.parse(d.choices[0].message.content)}catch{return{optimized_prompt:d.choices[0].message.content}}
+}
+
+async function callClaude(b64,mime,key,model){
+  const sys='You are an expert prompt engineer. Analyze the given image and produce:\n1. **optimized_prompt**: A detailed, highly descriptive prompt that could have generated this image, suitable for Midjourney or Stable Diffusion.\n2. **short_description**: A concise 1-sentence description of what\'s in the image.\n3. **style**: The artistic style.\n4. **tags**: An array of relevant keywords.\n5. **technical_details**: Notes on lighting, camera angle, lens, film stock if applicable.\n\nReturn as JSON only, no markdown.';
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':key,'anthropic-version':'2023-06-01','content-type':'application/json'},body:JSON.stringify({model:model||'claude-3-5-sonnet-20241022',max_tokens:2000,system:sys,messages:[{role:'user',content:[{type:'text',text:'Describe this image in full detail for prompt extraction.'},{type:'image',source:{type:'base64',media_type:mime,data:b64}}]}]})});
+  if(!r.ok){const e=await r.text();throw new Error('Anthropic API error: '+(e||r.statusText))}
+  const d=await r.json();try{return JSON.parse(d.content[0].text)}catch{return{optimized_prompt:d.content[0].text}}
+}
+
+function renderAI(c,r){
+  let h='';
+  if(r.optimized_prompt){h+=`<div class="card glow section" style="margin-top:20px"><div class="card-title">Optimized Prompt</div><div class="prompt-block"><pre>${esc(r.optimized_prompt)}</pre><button class="copy-btn" onclick="copyT(this,'${esc(r.optimized_prompt).replace(/'/g,"\\'")}')"><svg class="clip" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184"/></svg><svg class="check" style="display:none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg></button></div></div>`}
+  h+=`<div class="grid-2 section" style="margin-top:20px;gap:20px">`;
+  if(r.short_description){h+=`<div class="card" style="margin-top:0"><div class="card-title">Description</div><p style="font-size:13px;color:#e2e2ec;line-height:1.6">${esc(r.short_description)}</p></div>`}
+  if(r.style){h+=`<div class="card" style="margin-top:0"><div class="card-title">Style</div><span class="badge badge-success" style="font-size:13px;padding:6px 14px">${esc(r.style)}</span></div>`}
+  if(r.tags&&r.tags.length){h+=`<div class="card" style="margin-top:0"><div class="card-title">Tags</div>`;for(const t of r.tags){h+=`<span class="tag">${esc(t)}</span>`}h+=`</div>`}
+  if(r.technical_details){h+=`<div class="card" style="margin-top:0"><div class="card-title">Technical Details</div><p style="font-size:13px;color:var(--text-sec);line-height:1.6">${esc(r.technical_details)}</p></div>`}
+  h+=`</div>`;
+  if(r.optimized_prompt){h+=`<div class="card section" style="margin-top:20px"><div class="card-title">Copy Full Prompt</div><button onclick="(function(){const t='${esc(r.optimized_prompt).replace(/'/g,"\\'").replace(/\n/g,'\\n')}';if(!navigator.clipboard){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta)}else{navigator.clipboard.writeText(t).catch(()=>{})};this.textContent='Copied!';setTimeout(()=>this.textContent='Copy to Clipboard',2000)})()" style="padding:10px 20px;border-radius:10px;background:var(--accent);color:#fff;border:none;font-size:13px;cursor:pointer">Copy to Clipboard</button></div>`}
+  c.innerHTML=h
+}
+</script>
+</body>
+</html>
